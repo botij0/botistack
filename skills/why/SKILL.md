@@ -10,7 +10,7 @@ Investigate the motivation and intent behind code.
 
 Companion to the `how` skill. `how` answers what the code does and how it works. `why` answers what forces led to its shape.
 
-Every spawn below names a role. Resolve and spawn it per the **delegate** skill. Both roles are read-only through their brief, and their generated OpenCode agents deny edits but keep MCP tools. Never run them in a harness's plan, ask, or read-only mode instead. Those modes can strip MCP access, which disables MCP-backed investigators entirely.
+Every spawn below names a role. Resolve and spawn it per the **delegate** skill. Both roles are read-only through their brief. Never run them in plan, ask, or read-only mode instead. Those modes can strip MCP access, which disables MCP-backed investigators entirely.
 
 ## Operating Posture
 

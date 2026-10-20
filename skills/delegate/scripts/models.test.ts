@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,12 +35,6 @@ model = "gpt-6.1-sol"
 options = { reasoningEffort = "high" }
 `;
 
-const AVAILABLE = [
-  "opencode-go/deepseek-v4.1-flash",
-  "opencode-go/mimo-v2.6-pro",
-  "opencode-go/muse-spark-1.3-contributor",
-].join("\n");
-
 let workdirs: string[] = [];
 
 afterEach(() => {
@@ -53,9 +47,7 @@ function workspace(config: string | null) {
   workdirs.push(dir);
   const configPath = join(dir, "models.toml");
   if (config !== null) writeFileSync(configPath, config);
-  const available = join(dir, "available.txt");
-  writeFileSync(available, AVAILABLE);
-  return { configPath, agentsDir: join(dir, "agents"), available };
+  return { configPath };
 }
 
 function run(args: readonly string[]) {
@@ -69,28 +61,22 @@ function run(args: readonly string[]) {
   return { code: result.exitCode, out: result.stdout.toString(), err: result.stderr.toString() };
 }
 
-function resolveLines(configPath: string | null, agentsDir: string, role: string) {
+function resolveLines(configPath: string | null, role: string) {
   const configArgs = configPath === null ? [] : ["--config", configPath];
-  const result = run(["resolve", role, ...configArgs, "--opencode-dir", agentsDir]);
+  const result = run(["resolve", role, ...configArgs]);
   expect(result.err).toBe("");
   expect(result.code).toBe(0);
   return result.out.trim().split("\n").map((line) => JSON.parse(line));
 }
 
-function sync(ws: ReturnType<typeof workspace>) {
-  return run(["sync", "--config", ws.configPath, "--opencode-dir", ws.agentsDir, "--available", ws.available]);
-}
-
 describe("resolve", () => {
   test("with no config, every role runs on the parent's model", () => {
-    const ws = workspace(null);
-    expect(resolveLines(null, ws.agentsDir, "how.explorer")).toEqual([
+    expect(resolveLines(null, "how.explorer")).toEqual([
       {
         role: "how.explorer",
         agent: join(SKILLS_ROOT, "how/agents/explorer.md"),
         readonly: true,
         t3Role: "research",
-        opencode: null,
         chain: [{ model: "inherit", target: null }],
       },
     ]);
@@ -98,7 +84,7 @@ describe("resolve", () => {
 
   test("a seat role resolves its tier into a fallback chain of T3 targets", () => {
     const ws = workspace(BASE);
-    const [seat] = resolveLines(ws.configPath, ws.agentsDir, "how.explorer");
+    const [seat] = resolveLines(ws.configPath, "how.explorer");
     expect(seat.chain).toEqual([
       {
         model: "mimo",
@@ -110,7 +96,7 @@ describe("resolve", () => {
 
   test("a panel role prints one seat per panel model", () => {
     const ws = workspace(BASE);
-    const seats = resolveLines(ws.configPath, ws.agentsDir, "interrogate.reviewer");
+    const seats = resolveLines(ws.configPath, "interrogate.reviewer");
     expect(seats.map((seat) => seat.chain)).toEqual([
       [{ model: "mimo", target: { providerInstanceId: "opencode", model: "opencode-go/mimo-v2.6-pro", options: { variant: "xhigh" } } }],
       [{ model: "muse", target: { providerInstanceId: "opencode", model: "opencode-go/muse-spark-1.3-contributor", options: { variant: "high" } } }],
@@ -120,10 +106,10 @@ describe("resolve", () => {
 
   test("a role override replaces the role's default tier", () => {
     const ws = workspace(`${BASE}\n[roles]\n"how.explainer" = "fast"\n"arena.runner" = ["muse", "muse"]\n`);
-    expect(resolveLines(ws.configPath, ws.agentsDir, "how.explainer")[0].chain).toEqual([
+    expect(resolveLines(ws.configPath, "how.explainer")[0].chain).toEqual([
       { model: "flash", target: { providerInstanceId: "opencode", model: "opencode-go/deepseek-v4.1-flash" } },
     ]);
-    expect(resolveLines(ws.configPath, ws.agentsDir, "arena.runner").map((seat) => seat.chain[0].model)).toEqual(["muse", "muse"]);
+    expect(resolveLines(ws.configPath, "arena.runner").map((seat) => seat.chain[0].model)).toEqual(["muse", "muse"]);
   });
 
   test("an unknown role is a usage error", () => {
@@ -194,60 +180,21 @@ describe("brief", () => {
   });
 });
 
-describe("sync", () => {
-  test("bakes model and variant into OpenCode agents, and resolve then names them", () => {
-    const ws = workspace(BASE);
-    expect(sync(ws).code).toBe(0);
-    const explorer = readFileSync(join(ws.agentsDir, "boti-how-explorer.md"), "utf8");
-    expect(explorer.split("\n").slice(0, 10)).toEqual([
-      "---",
-      'description: "botistack how.explorer on mimo"',
-      "mode: subagent",
-      "hidden: true",
-      'model: "opencode-go/mimo-v2.6-pro"',
-      'variant: "xhigh"',
-      "permission:",
-      "  edit: deny",
-      "---",
-      "",
-    ]);
-    expect(explorer.trim().endsWith(READONLY_RULE)).toBe(true);
-    expect(resolveLines(ws.configPath, ws.agentsDir, "how.explorer")[0].opencode).toBe("boti-how-explorer");
-  });
+describe("resolve", () => {
+  test("a renamed provider instance sends its driver kind", () => {
+    const ws = workspace(`
+[tiers]
+fast = ["work"]
 
-  test("falls back along a seat's chain past models OpenCode cannot run", () => {
-    const ws = workspace(BASE);
-    const result = sync(ws);
-    const deep = readFileSync(join(ws.agentsDir, "boti-deep.md"), "utf8");
-    expect(deep).toContain('model: "opencode-go/mimo-v2.6-pro"');
-    expect(result.out).toContain("skipped boti-interrogate-reviewer-codexsol: no model OpenCode can run in [codexsol]");
-    expect(existsSync(join(ws.agentsDir, "boti-interrogate-reviewer-codexsol.md"))).toBe(false);
-  });
-
-  test("skips models missing from the available list", () => {
-    const ws = workspace(BASE);
-    writeFileSync(ws.available, "opencode-go/muse-spark-1.3-contributor\n");
-    sync(ws);
-    expect(readFileSync(join(ws.agentsDir, "boti-how-explorer.md"), "utf8")).not.toContain("model:");
-    expect(existsSync(join(ws.agentsDir, "boti-fast.md"))).toBe(false);
-  });
-
-  test("removes stale generated agents and never touches hand-written ones", () => {
-    const ws = workspace(BASE);
-    sync(ws);
-    writeFileSync(join(ws.agentsDir, "boti-mine.md"), "---\nmode: subagent\n---\n\nhand written\n");
-    writeFileSync(join(ws.agentsDir, "comment-sicko.md"), "hand written\n");
-    writeFileSync(ws.configPath, BASE.replace('panel = ["mimo", "muse", "codexsol"]', 'panel = ["mimo", "codexsol"]'));
-    const result = sync(ws);
-    expect(result.out).toContain("removed boti-interrogate-reviewer-muse.md");
-    expect(existsSync(join(ws.agentsDir, "boti-interrogate-reviewer-muse.md"))).toBe(false);
-    expect(readFileSync(join(ws.agentsDir, "boti-mine.md"), "utf8")).toBe("---\nmode: subagent\n---\n\nhand written\n");
-    expect(existsSync(join(ws.agentsDir, "comment-sicko.md"))).toBe(true);
-  });
-
-  test("a second run with the same config changes nothing", () => {
-    const ws = workspace(BASE);
-    sync(ws);
-    expect(sync(ws).out.split("\n")[1]).toStartWith("written 0, unchanged ");
+[models.work]
+provider = "opencode_work"
+driver = "opencode"
+model = "opencode-go/mimo-v2.6-pro"
+`);
+    expect(resolveLines(ws.configPath, "fast")[0].chain[0].target).toEqual({
+      providerInstanceId: "opencode_work",
+      driverKind: "opencode",
+      model: "opencode-go/mimo-v2.6-pro",
+    });
   });
 });

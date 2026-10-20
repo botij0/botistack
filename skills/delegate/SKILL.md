@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: "How botistack skills spawn subagents. Resolves a role to models from the user's config, then spawns through T3 Code's orchestrator, generated OpenCode agents, or the harness's own subagent tool. Read before any step that spawns a subagent, or when choosing the fast, standard, or deep tier for a delegate."
+description: "How botistack skills spawn subagents. Resolves a role to models from the user's config, then spawns through T3 Code's delegate_task. Read before any step that spawns a subagent, or when choosing the fast, standard, or deep tier for a delegate."
 ---
 
 # Delegate
@@ -16,7 +16,6 @@ Bun is required. Run the commands below from this skill's directory.
 - `agent`: the role's instructions.
 - `readonly`: the seat must not write.
 - `t3Role`: the value for T3's `role`.
-- `opencode`: the generated OpenCode agent for this seat, or `null` when sync hasn't generated it.
 - `chain`: models to try in order. A `null` target means the parent's model.
 
 `bun scripts/models.ts brief <role>` prints the role's instructions ready to open a task, with the read-only rule appended for read-only roles.
@@ -25,14 +24,7 @@ Bun is required. Run the commands below from this skill's directory.
 
 ## Pick a backend
 
-Use the first that applies, and use it for every seat in the step.
-
-1. **T3 Code orchestrator.** The `t3-code` MCP server exposes `delegate_task`. Runs any chain model on any provider, with worktree isolation and async completion.
-2. **OpenCode, generated agent.** You run in OpenCode and the seat's `opencode` field is set. The agent has the model and instructions baked in.
-3. **Native subagent tool.** OpenCode's `subagent` tool with `agent` set to `general`, or the harness's equivalent. Runs on the parent's model unless the tool takes a model from the chain.
-4. **Inline.** No subagent tool. Do each seat's work yourself, one at a time.
-
-Say in your report when a seat ran on a fallback: a later chain model, the parent's model, or inline. A panel whose seats collapse onto one model loses its independent views, and the reader needs to know.
+Spawn with `delegate_task` on the `t3-code` MCP server. It runs any chain model on any provider, with worktree isolation and async completion. If that tool is not available, do the seat's work yourself and say so. A panel whose seats collapse onto one model loses its independent views, and the reader needs to know.
 
 ## Spawn
 
@@ -42,17 +34,11 @@ Say in your report when a seat ran on a fallback: a later chain model, the paren
 - `target`: the first chain entry's target. Omit it for a `null` target. On `provider_unavailable` or `model_unavailable`, retry with the next chain entry.
 - `role`: `t3Role`. `title`: the role and model.
 - `clientRequestId`: distinct per seat and per round, stable across retries of that seat, e.g. `<skill>-<slug>-<seat>-r<round>`.
-- `isolation: "worktree"` for seats that write in parallel. The worktree starts from your last commit, so commit what the seats must see first. Leave `runtimeMode` unset. It is not a read-only switch. The brief carries the read-only rule.
+- `isolation: "worktree"` for seats that write in parallel. The worktree starts from your last commit, so commit what the seats must see first. One writer per branch, per the **separate-before-serializing-shared-state** principle skill. Leave `runtimeMode` unset. It is not a read-only switch. The brief carries the read-only rule.
 - `mode: "wait"` when a single seat's result gates your next step. For a fan-out, launch every seat with `mode: "async"` in one turn and end the turn. Each completion wakes you. Read every `taskId` with `task_status` and continue once all are terminal.
-- A second review round is a new `delegate_task` with the original brief, the prior findings, and the responses. Don't reuse the child thread.
+- A second review round is a new `delegate_task` with the original brief, the prior findings, and the responses. Don't reuse the child thread. A delegated child thread is read-only, so the next stage of an owner is also a new `delegate_task` carrying the stored brief and the previous result.
 
-**OpenCode, generated agent.** Call the `subagent` tool. `agent` is the `opencode` name. `description` is a short label. `prompt` is this step's inputs. The agent already carries the brief. `background: true` returns immediately and notifies you when the child finishes. The call returns a `sessionID`. Pass it back as `sessionID` to continue that same child. Put every seat's call in one message so they run together. OpenCode's default nesting depth is one, so a generated agent cannot spawn its own children.
-
-**Native subagent tool.** The `brief` output plus `## Inputs` as the prompt, in one message for parallel seats. On OpenCode that is the same `subagent` call with `agent` set to `general`.
-
-**Writers on the same checkout.** Outside T3 isolation, give each writing seat its own `git worktree add` path and branch, and pass the path as an input, per the **separate-before-serializing-shared-state** principle skill. Seats commit in their worktree and report the branch.
-
-Launch at most 4 writing seats at once on one machine unless the user says otherwise. Run the rest in waves. A seat that fails or returns nothing is a dropout. Proceed without it and note it.
+Launch at most 4 writing seats at once on one machine unless the user says otherwise. Run the rest in later batches. A seat that fails or returns nothing is a dropout. Proceed without it and note it.
 
 ## Choose a tier
 
@@ -66,4 +52,4 @@ When unsure, go one tier up. A cheap tier that misses costs a review round. Afte
 
 ## When models change
 
-Edit the `[models.*]` entries in `~/.config/botistack/models.toml`. Tiers, the panel, and role overrides refer to models by name, so they don't change. Then run `bun scripts/models.ts check` and `bun scripts/models.ts sync`. Sync regenerates the OpenCode agents and removes the stale ones. New OpenCode sessions pick them up. `models.example.toml` documents the format.
+Edit the `[models.*]` entries in `~/.config/botistack/models.toml`. Tiers, the panel, and role overrides refer to models by name, so they don't change. Then run `bun scripts/models.ts check`. The next `delegate_task` reads the new targets. `models.example.toml` documents the format.

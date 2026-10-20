@@ -1,13 +1,6 @@
 #!/usr/bin/env bun
 
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -17,8 +10,6 @@ const PANEL = "panel";
 const INHERIT = "inherit";
 const RESERVED: ReadonlySet<string> = new Set([...TIERS, PANEL, INHERIT]);
 const MODEL_NAME = /^[a-z0-9][a-z0-9._-]*$/;
-const GENERATED_PREFIX = "<!-- botistack: generated";
-const GENERATED_MARKER = `${GENERATED_PREFIX} by delegate/scripts/models.ts sync. Edit the source agent or models.toml, then rerun sync. -->`;
 const READONLY_RULE =
   "Read-only. Do not create or edit files, commit, push, or change external state.";
 
@@ -205,11 +196,8 @@ interface Link {
 interface SeatPlan {
   readonly role: string;
   readonly spec: RoleSpec;
-  readonly opencode: string;
   readonly chain: readonly Link[];
 }
-
-const roleSlug = (role: string) => role.replaceAll(".", "-");
 
 export function planRole(config: Config, role: string): readonly SeatPlan[] {
   const spec = ROLES[role];
@@ -219,23 +207,19 @@ export function planRole(config: Config, role: string): readonly SeatPlan[] {
     name,
     seat: name === INHERIT ? INHERIT : (config.models.get(name) as Model),
   });
-  if (spec.kind === "seat") {
-    return [{ role, spec, opencode: `boti-${roleSlug(role)}`, chain: names.map(link) }];
-  }
-  const seen = new Map<string, number>();
-  return names.map((name) => {
-    const count = (seen.get(name) ?? 0) + 1;
-    seen.set(name, count);
-    const suffix = count === 1 ? "" : `-${count}`;
-    return { role, spec, opencode: `boti-${roleSlug(role)}-${name}${suffix}`, chain: [link(name)] };
-  });
+  if (spec.kind === "seat") return [{ role, spec, chain: names.map(link) }];
+  return names.map((name) => ({ role, spec, chain: [link(name)] }));
 }
 
 function t3Target(seat: Seat) {
   if (seat === INHERIT) return null;
-  return Object.keys(seat.options).length === 0
-    ? { providerInstanceId: seat.provider, model: seat.id }
-    : { providerInstanceId: seat.provider, model: seat.id, options: seat.options };
+  const target: { providerInstanceId: string; model: string; driverKind?: string; options?: Model["options"] } = {
+    providerInstanceId: seat.provider,
+    model: seat.id,
+  };
+  if (seat.driver !== seat.provider) target.driverKind = seat.driver;
+  if (Object.keys(seat.options).length > 0) target.options = seat.options;
+  return target;
 }
 
 function agentBody(path: string): string {
@@ -252,95 +236,6 @@ export function brief(skillsRoot: string, role: string): string {
   const body = agentBody(path);
   return spec.readonly ? `${body}\n\n${READONLY_RULE}` : body;
 }
-
-const opencodeRunnable = (seat: Seat, available: ReadonlySet<string> | null) =>
-  seat === INHERIT || (seat.driver === "opencode" && (available === null || available.has(seat.id)));
-
-function renderOpencodeAgent(plan: SeatPlan, pick: Link, body: string): string {
-  const lines = [
-    "---",
-    `description: ${JSON.stringify(`botistack ${plan.role} on ${pick.name}`)}`,
-    "mode: subagent",
-    "hidden: true",
-  ];
-  if (pick.seat !== INHERIT) {
-    lines.push(`model: ${JSON.stringify(pick.seat.id)}`);
-    const variant = pick.seat.options.variant;
-    if (typeof variant === "string") lines.push(`variant: ${JSON.stringify(variant)}`);
-  }
-  if (plan.spec.readonly) lines.push("permission:", "  edit: deny");
-  lines.push("---", "", GENERATED_MARKER, "", body);
-  return `${lines.join("\n")}\n`;
-}
-
-export interface SyncReport {
-  readonly written: readonly string[];
-  readonly unchanged: readonly string[];
-  readonly removed: readonly string[];
-  readonly skipped: readonly string[];
-}
-
-export function syncOpencode(
-  config: Config,
-  options: { readonly skillsRoot: string; readonly dir: string; readonly available: ReadonlySet<string> | null },
-): SyncReport {
-  mkdirSync(options.dir, { recursive: true });
-  const written: string[] = [];
-  const unchanged: string[] = [];
-  const skipped: string[] = [];
-  const kept = new Set<string>();
-
-  for (const role of Object.keys(ROLES)) {
-    for (const plan of planRole(config, role)) {
-      const pick = plan.chain.find((link) => opencodeRunnable(link.seat, options.available));
-      if (!pick) {
-        const tried = plan.chain.map((link) => link.name).join(", ");
-        skipped.push(`${plan.opencode}: no model OpenCode can run in [${tried}]`);
-        continue;
-      }
-      const file = `${plan.opencode}.md`;
-      const path = join(options.dir, file);
-      const content = renderOpencodeAgent(plan, pick, brief(options.skillsRoot, role));
-      kept.add(file);
-      if (existsSync(path) && readFileSync(path, "utf8") === content) {
-        unchanged.push(file);
-        continue;
-      }
-      writeFileSync(path, content);
-      written.push(file);
-    }
-  }
-
-  const removed: string[] = [];
-  for (const file of readdirSync(options.dir)) {
-    if (!file.startsWith("boti-") || !file.endsWith(".md") || kept.has(file)) continue;
-    const path = join(options.dir, file);
-    if (readFileSync(path, "utf8").includes(GENERATED_PREFIX)) {
-      rmSync(path);
-      removed.push(file);
-    }
-  }
-  return { written, unchanged, removed, skipped };
-}
-
-function listOpencodeModels(): ReadonlySet<string> | null {
-  try {
-    const result = Bun.spawnSync(["opencode", "models"], { stdout: "pipe", stderr: "pipe" });
-    if (!result.success) return null;
-    const ids = parseModelList(result.stdout.toString());
-    return ids.size > 0 ? ids : null;
-  } catch {
-    return null;
-  }
-}
-
-const parseModelList = (text: string): ReadonlySet<string> =>
-  new Set(
-    text
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => /^\S+\/\S+$/.test(line)),
-  );
 
 function describe(config: Config, role: string): string {
   const plans = planRole(config, role);
@@ -399,15 +294,12 @@ function parseArgs(argv: readonly string[]): Args {
 
 const USAGE = `usage: models.ts <command> [options]
 
-  resolve <role>...   one JSON line per seat: agent file, read-only flag, T3 targets, OpenCode agent name
+  resolve <role>...   one JSON line per seat: agent file, read-only flag, and T3 targets
   brief <role>        the role's instructions, ready to open a delegated task
   check               validate the config and print every role's models
-  sync                generate OpenCode subagents (boti-*.md) from the config
 
 options:
-  --config <path>        default $XDG_CONFIG_HOME/botistack/models.toml
-  --opencode-dir <path>  default $XDG_CONFIG_HOME/opencode/agents
-  --available <path>     model ids for sync, one per line (default: \`opencode models\`)`;
+  --config <path>     default $XDG_CONFIG_HOME/botistack/models.toml`;
 
 export function main(argv: readonly string[], io = { out: console.log, err: console.error }): number {
   const configHome = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
@@ -416,7 +308,6 @@ export function main(argv: readonly string[], io = { out: console.log, err: cons
     const args = parseArgs(argv);
     const explicitConfig = args.flags.get("config");
     const configPath = explicitConfig ?? join(configHome, "botistack", "models.toml");
-    const opencodeDir = args.flags.get("opencode-dir") ?? join(configHome, "opencode", "agents");
     if (explicitConfig !== undefined && !existsSync(explicitConfig)) throw new ConfigError([`config ${explicitConfig} does not exist`]);
     const config = parseConfig(existsSync(configPath) ? readFileSync(configPath, "utf8") : null, configPath);
 
@@ -431,7 +322,6 @@ export function main(argv: readonly string[], io = { out: console.log, err: cons
                 agent: join(skillsRoot, plan.spec.agent),
                 readonly: plan.spec.readonly,
                 t3Role: plan.spec.t3Role,
-                opencode: existsSync(join(opencodeDir, `${plan.opencode}.md`)) ? plan.opencode : null,
                 chain: plan.chain.map((link) => ({ model: link.name, target: t3Target(link.seat) })),
               }),
             );
@@ -450,18 +340,6 @@ export function main(argv: readonly string[], io = { out: console.log, err: cons
         for (const line of report.lines) io.out(line);
         for (const problem of report.problems) io.err(`error: ${problem}`);
         return report.problems.length > 0 ? 1 : 0;
-      }
-      case "sync": {
-        const availablePath = args.flags.get("available");
-        const available = availablePath ? parseModelList(readFileSync(availablePath, "utf8")) : listOpencodeModels();
-        if (available === null) io.err("warning: `opencode models` failed, so model availability was not checked");
-        const report = syncOpencode(config, { skillsRoot, dir: opencodeDir, available });
-        io.out(`opencode agents: ${opencodeDir}`);
-        io.out(`written ${report.written.length}, unchanged ${report.unchanged.length}, removed ${report.removed.length}, skipped ${report.skipped.length}`);
-        for (const file of report.written) io.out(`  wrote ${file}`);
-        for (const file of report.removed) io.out(`  removed ${file}`);
-        for (const line of report.skipped) io.out(`  skipped ${line}`);
-        return 0;
       }
       default:
         throw new UsageError(args.command === undefined ? "missing command" : `unknown command "${args.command}"`);
