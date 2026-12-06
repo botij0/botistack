@@ -1,6 +1,6 @@
 # Program runtime
 
-Long programs (Orchestrate, Autopilot-full, Autopilot-stack, Shipping, and multi-phase plans) need five things. Children that run while the root keeps working, a wake on a cadence, liveness probes, a goal that survives turns, and recovery after a restart. This file says where T3 Code provides each.
+Long programs (Autopilot-full, Autopilot-stack, Autonomous run, Shipping, and multi-phase plans) need five things. Children that run while the root keeps working, a wake on a cadence, liveness probes, a goal that survives turns, and recovery after a restart. This file says where T3 Code provides each.
 
 ## Runtime
 

@@ -20,8 +20,8 @@ Skills never name a model. Each subagent spawn names a **role**, and one config 
 
 - `[models.<name>]` holds the provider, model id, and options such as effort. Model ids live only here.
 - `[tiers]` maps `fast`, `standard`, and `deep` to a fallback list of model names. Code delegates pick a tier by difficulty, per the **delegate** skill's tier guide.
-- `panel` lists the models for multi-model work. Arena, architect, interrogate, and swarm races spawn one subagent per entry.
-- `[roles]` overrides any role, e.g. a bigger interrogate panel or a cheaper how explorer.
+- `panel` lists the models for multi-model work. Arena, interrogate, and swarm races spawn one subagent per entry.
+- `[roles]` overrides any role, e.g. a bigger interrogate panel or a cheaper how explainer.
 
 `inherit` in any list means the parent's model. With no config file, every role inherits.
 
@@ -37,9 +37,9 @@ When a model changes, edit its `[models.*]` entry, then run `check`.
 
 `delegate_task` on the `t3-code` MCP server runs each seat on its configured provider and model, with worktree isolation for parallel writers. It needs T3 Code 0.1.0 or later, where Orchestrator V2 is stable. A delegated child thread is read-only, so the next stage is a new `delegate_task`. If the tool is missing, the seat's work is done inline.
 
-Role instructions live with their skill, in `skills/<skill>/agents/`, and the brief is pasted into the task.
+Role instructions live with their skill, in `skills/<skill>/agents/` (or `skills/delegate/agents/general.md`), and `models.ts brief` prepends `skills/boti-mode/worker.md` before the role brief.
 
-Long programs (orchestrate, both autopilots, and multi-phase plans) run on T3 Code 0.1.0 or later, which gives async owners, a scheduled 30-minute audit tick, and restart recovery. `skills/boti-mode/references/program-runtime.md` has the details.
+Long programs (both autopilots, autonomous runs, and multi-phase plans) run on T3 Code 0.1.0 or later, which gives async owners, a scheduled 30-minute audit tick, and restart recovery. `skills/boti-mode/references/program-runtime.md` has the details.
 
 ## Checks
 
@@ -47,11 +47,7 @@ Long programs (orchestrate, both autopilots, and multi-phase plans) run on T3 Co
 
 ## Pending
 
-Done: how and why agents, architect runner agent, arena and swarm on local subagents, interrogate and no-comments roles, the Comment Sicko agent, the boti-mode Subagents section, the model choices in the bug-fix, feature, perf-issue, refactoring, hillclimb, and multi-phase-plan playbooks, architect's delegated fill-in with a deviations log, local program runtime for orchestrate, the autopilots, shipping, and multi-phase plans, skill format rules and checks for authoring a skill, and T3 transcripts for session pickup, eval, recall, and show-me-your-work.
-
-- `Why` skill. The source playbooks need adapting to the sources we use (Shortcut, Google Docs...). Inside `references/sources/`, add one playbook per source just like the examples. `source-playbook.md` still points at example files that don't exist.
+Done: one-file `how`, `why`, `architect`, and proof-by-execution `interrogate`, `worker.md` prepended automatically via `delegate`, `ketchup`, `in-your-own-words`, `sharpen`, `reframe`, `benchmark-checklist`, `principle-explain-the-number`, `correct`, `no-prose`, `reflect`, upgraded `eval` and autopilot playbooks, `schedule_task` wakes in place of Cursor's `/loop`, Linux-compatible `worktree-audit.sh`, `watch-pr` pagination/fork/deadline fixes, `scripts/orch` retirement, skill format checks, and T3 transcripts.
 
 - `Boti-mode`:
-  - `/loop` is Cursor's command. Autonomous-run, babysit, bug-fix, and visual-parity still name it. `references/program-runtime.md` covers the wake they need.
-  - Worktree cleanup. `scripts/worktree-audit.sh` reads Cursor's transcript dir and uses macOS-only `stat -f` and `date -r`. The playbook's cache step names Cursor's app data.
-  - Bugbot is Cursor's reviewer. Babysit, the autopilots, and `references/bugbot-triage.md` assume it, and `watch-pr` counts its passes.
+  - Bugbot is Cursor's reviewer. `references/bugbot-triage.md` assumes it, and `watch-pr` counts its passes.

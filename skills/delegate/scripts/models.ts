@@ -46,20 +46,17 @@ interface RoleSpec {
 }
 
 const BOTI = "boti-mode/agents/boti-agent.md";
+const WORKER = "boti-mode/worker.md";
 const GENERAL = "delegate/agents/general.md";
 
 export const ROLES: Readonly<Record<string, RoleSpec>> = {
   fast: { kind: "seat", selector: "fast", agent: BOTI, readonly: false, t3Role: "implementation" },
   standard: { kind: "seat", selector: "standard", agent: BOTI, readonly: false, t3Role: "implementation" },
   deep: { kind: "seat", selector: "deep", agent: BOTI, readonly: false, t3Role: "implementation" },
-  "how.explorer": { kind: "seat", selector: "standard", agent: "how/agents/explorer.md", readonly: true, t3Role: "research" },
-  "how.explainer": { kind: "seat", selector: "deep", agent: "how/agents/explainer.md", readonly: true, t3Role: "research" },
-  "why.investigator": { kind: "seat", selector: "standard", agent: "why/agents/investigator.md", readonly: true, t3Role: "research" },
-  "why.synthesizer": { kind: "seat", selector: "deep", agent: "why/agents/synthesizer.md", readonly: true, t3Role: "research" },
-  "architect.runner": { kind: "panel", selector: PANEL, agent: "architect/agents/runner.md", readonly: false, t3Role: "design" },
+  "how.explainer": { kind: "seat", selector: "deep", agent: GENERAL, readonly: true, t3Role: "research" },
   "arena.runner": { kind: "panel", selector: PANEL, agent: GENERAL, readonly: false, t3Role: "implementation" },
   "arena.judge": { kind: "panel", selector: PANEL, agent: GENERAL, readonly: true, t3Role: "review" },
-  "interrogate.reviewer": { kind: "panel", selector: PANEL, agent: GENERAL, readonly: true, t3Role: "review" },
+  "interrogate.reviewer": { kind: "panel", selector: PANEL, agent: GENERAL, readonly: false, t3Role: "review" },
   "swarm.worker": { kind: "seat", selector: "standard", agent: GENERAL, readonly: false, t3Role: "general" },
   "swarm.racer": { kind: "panel", selector: PANEL, agent: GENERAL, readonly: false, t3Role: "general" },
   "no-comments.sicko": { kind: "seat", selector: "standard", agent: "no-comments/agents/comment-sicko.md", readonly: false, t3Role: "review" },
@@ -231,10 +228,14 @@ function agentBody(path: string): string {
 export function brief(skillsRoot: string, role: string): string {
   const spec = ROLES[role];
   if (!spec) throw new UsageError(`unknown role "${role}"`);
+  const workerPath = join(skillsRoot, WORKER);
+  if (!existsSync(workerPath)) throw new ConfigError([`worker rules file ${WORKER} is missing`]);
   const path = join(skillsRoot, spec.agent);
   if (!existsSync(path)) throw new ConfigError([`${role}: agent file ${spec.agent} is missing`]);
+  const worker = readFileSync(workerPath, "utf8").trim().replaceAll("<path>", join(skillsRoot, "boti-mode"));
   const body = agentBody(path);
-  return spec.readonly ? `${body}\n\n${READONLY_RULE}` : body;
+  const combined = `${worker}\n\n${body}`;
+  return spec.readonly ? `${combined}\n\n${READONLY_RULE}` : combined;
 }
 
 function describe(config: Config, role: string): string {
@@ -245,6 +246,7 @@ function describe(config: Config, role: string): string {
 
 export function checkReport(config: Config, skillsRoot: string): { readonly lines: readonly string[]; readonly problems: readonly string[] } {
   const problems: string[] = [];
+  if (!existsSync(join(skillsRoot, WORKER))) problems.push(`worker rules file ${WORKER} is missing`);
   for (const [role, spec] of Object.entries(ROLES)) {
     if (!existsSync(join(skillsRoot, spec.agent))) problems.push(`${role}: agent file ${spec.agent} is missing`);
   }
