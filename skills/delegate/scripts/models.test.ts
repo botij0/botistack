@@ -71,10 +71,10 @@ function resolveLines(configPath: string | null, role: string) {
 
 describe("resolve", () => {
   test("with no config, every role runs on the parent's model", () => {
-    expect(resolveLines(null, "how.explorer")).toEqual([
+    expect(resolveLines(null, "how.explainer")).toEqual([
       {
-        role: "how.explorer",
-        agent: join(SKILLS_ROOT, "how/agents/explorer.md"),
+        role: "how.explainer",
+        agent: join(SKILLS_ROOT, "delegate/agents/general.md"),
         readonly: true,
         t3Role: "research",
         chain: [{ model: "inherit", target: null }],
@@ -84,7 +84,7 @@ describe("resolve", () => {
 
   test("a seat role resolves its tier into a fallback chain of T3 targets", () => {
     const ws = workspace(BASE);
-    const [seat] = resolveLines(ws.configPath, "how.explorer");
+    const [seat] = resolveLines(ws.configPath, "swarm.worker");
     expect(seat.chain).toEqual([
       {
         model: "mimo",
@@ -160,7 +160,7 @@ model = "x/y"
     expect(result.err).toBe("");
     expect(result.code).toBe(0);
     expect(result.out).toContain("interrogate.reviewer  panel  mimo, muse, deepseek, kimi");
-    expect(result.out).toContain("how.explorer          seat   mimo -> inherit");
+    expect(result.out).toContain("how.explainer         seat   kimi -> mimo");
   });
 
   test("warns when a panel has a single model", () => {
@@ -172,11 +172,14 @@ model = "x/y"
 });
 
 describe("brief", () => {
-  test("appends the read-only rule only for read-only roles", () => {
-    const explorer = run(["brief", "how.explorer"]).out.trim();
-    expect(explorer.endsWith(READONLY_RULE)).toBe(true);
-    expect(explorer.startsWith("---")).toBe(false);
-    expect(run(["brief", "fast"]).out).not.toContain(READONLY_RULE);
+  test("prepends worker rules and appends the read-only rule only for read-only roles", () => {
+    const explainer = run(["brief", "how.explainer"]).out.trim();
+    expect(explainer.startsWith("You are working for the operator.")).toBe(true);
+    expect(explainer).toContain(join(SKILLS_ROOT, "boti-mode") + "/worker.md");
+    expect(explainer.endsWith(READONLY_RULE)).toBe(true);
+    const fast = run(["brief", "fast"]).out;
+    expect(fast.startsWith("You are working for the operator.")).toBe(true);
+    expect(fast).not.toContain(READONLY_RULE);
   });
 });
 

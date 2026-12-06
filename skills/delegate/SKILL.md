@@ -18,7 +18,7 @@ Bun is required. Run the commands below from this skill's directory.
 - `t3Role`: the value for T3's `role`.
 - `chain`: models to try in order. A `null` target means the parent's model.
 
-`bun scripts/models.ts brief <role>` prints the role's instructions ready to open a task, with the read-only rule appended for read-only roles.
+`bun scripts/models.ts brief <role>` prints `boti-mode/worker.md` followed by the role's instructions ready to open a task, with the read-only rule appended for read-only roles.
 
 `bun scripts/models.ts check` prints every role's models and validates the config.
 
