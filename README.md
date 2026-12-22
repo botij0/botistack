@@ -4,11 +4,11 @@ Adaptation of Cursor's pstack plugin made by Lauren Tan to my own needs. Built f
 
 ## Install
 
-Symlink or copy every folder in `skills/` into one skills directory. T3's OpenCode provider reads `~/.agents/skills/`. Keep them together, because the delegate script finds each role's agent file relative to its own location.
-
 ```bash
-for skill in skills/*/; do ln -sfn "$PWD/$skill" ~/.agents/skills/; done
+./install.sh
 ```
+
+It symlinks every folder in `skills/` into `~/.agents/skills/`, which T3's OpenCode provider reads, and into `~/.claude/skills/` when Claude Code is installed. Rerun it after adding a skill. A real directory in the way moves to `~/.agents/skills-backup-<date>/`. The links point at this checkout, so the branch checked out here is the version your agents run.
 
 Then run `/setup-botistack` to choose models. It needs [Bun](https://bun.sh).
 
