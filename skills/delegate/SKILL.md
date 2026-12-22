@@ -31,7 +31,8 @@ Spawn with `delegate_task` on the `t3-code` MCP server. It runs any chain model 
 **T3 Code.** One `delegate_task` per seat.
 
 - `task`: the `brief` output, then `## Inputs` with this step's inputs.
-- `target`: the first chain entry's target. Omit it for a `null` target. On `provider_unavailable` or `model_unavailable`, retry with the next chain entry.
+- `target`: the first chain entry's target. Omit it for a `null` target. On `provider_unavailable`, `model_unavailable`, or a rate-limit or quota failure, retry with the next chain entry, or the next eligible panel seat.
+- When a step needs one seat from a panel role, such as a single verifier from another model family, rotate through the eligible families across tasks instead of always taking the first, so one provider does not absorb the whole queue.
 - `role`: `t3Role`. `title`: the role and model.
 - `clientRequestId`: distinct per seat and per round, stable across retries of that seat, e.g. `<skill>-<slug>-<seat>-r<round>`.
 - `isolation: "worktree"` for seats that write in parallel. The worktree starts from your last commit, so commit what the seats must see first. One writer per branch, per the **separate-before-serializing-shared-state** principle skill. Leave `runtimeMode` unset. It is not a read-only switch. The brief carries the read-only rule.
