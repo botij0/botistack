@@ -64,14 +64,14 @@ Correct the log, not the story. The audit never edits or removes a row, even an 
 
 ## Cross-model review of the trail
 
-Before handing back, spawn one `interrogate.reviewer` seat per the **delegate** skill, picking a model from a different family than the one that did the work. Self-review is not a substitute. The subagent reads the audit trail and the run's transcript, passed as a T3 thread id, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
+When the run was unattended, or a mistake in it would be expensive or hard to see, get an independent review before handing back. Skip it for other runs. Spawn one `interrogate.reviewer` seat per the **delegate** skill, picking a model from a different family than the one that did the work. Self-review is not a substitute for these runs. The subagent reads the audit trail and the run's transcript, passed as a T3 thread id, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
 - Choices that look risky in hindsight (premature, scope-creeping, papering over a symptom).
 - Gaps the user would otherwise miss on a casual skim.
 
-Every reply for a run that produced a trail ends with an "Attention" section. Lead with the reviewer's model on its own line (`reviewed by <model>`), then list each flag pointing to specific rows or moments. "No flags" is a valid value. The model name is not.
+Every reply for a run that produced a trail ends with an "Attention" section. Lead with a line that says `reviewed by <model>`, or `not independently reviewed` when you skipped the review. Then list each flag pointing to specific rows or moments, your own when nobody else reviewed. "No flags" is a valid list.
 
 ## Reviewing the trail
 
