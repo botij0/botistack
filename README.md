@@ -47,7 +47,7 @@ Long programs (both autopilots, autonomous runs, and multi-phase plans) run on T
 
 ## Pending
 
-Done: one-file `how`, `why`, `architect`, and proof-by-execution `interrogate`, `worker.md` prepended automatically via `delegate`, `ketchup`, `in-your-own-words`, `sharpen`, `reframe`, `benchmark-checklist`, `principle-explain-the-number`, `correct`, `no-prose`, `reflect`, upgraded `eval` and autopilot playbooks, `schedule_task` wakes in place of Cursor's `/loop`, Linux-compatible `worktree-audit.sh`, `watch-pr` pagination/fork/deadline fixes, `scripts/orch` retirement, skill format checks, and T3 transcripts.
+Done: one-file `how`, `why`, `architect`, and proof-by-execution `interrogate`, `worker.md` prepended automatically via `delegate`, `ketchup`, `in-your-own-words`, `sharpen`, `reframe`, `benchmark-checklist`, `principle-explain-the-number`, `correct`, `no-prose`, `reflect`, `next`, upgraded `eval` and autopilot playbooks, `schedule_task` wakes in place of Cursor's `/loop`, Linux-compatible `worktree-audit.sh`, `watch-pr` pagination/fork/deadline fixes, `scripts/orch` retirement, skill format checks, and T3 transcripts.
 
 - `Boti-mode`:
   - Bugbot is Cursor's reviewer. `references/bugbot-triage.md` assumes it, and `watch-pr` counts its passes.
