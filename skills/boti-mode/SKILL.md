@@ -80,7 +80,7 @@ Keep a comment only for a non-obvious _why_ the code can't show. This applies to
 
 When a task matches a playbook, read its file. Bullets are constraints and done criteria, so order the work yourself. Numbered steps are in order for a reason, so follow them, and tell the user about any you skip.
 
-A task that matches none needs no playbook. For a large migration, an ambitious multi-part change, or work the user steps away from to trust later, use the **figure-it-out** skill. Multi-PR queues use **Autopilot-full** or **Autopilot-stack**.
+A task that matches none needs no playbook. For a large migration, an ambitious multi-part change, or work the user steps away from to trust later, use the **figure-it-out** skill. Multi-PR queues use **Autopilot-full** or **Autopilot-stack**. For a repo's issues one at a time, each waiting for the user's merge, use the **next** skill.
 
 - **Investigation.** Read-only question: how does X work, why was Y built this way, are we sure about Z, should we do X or Y. `playbooks/investigation.md`.
 - **Bug fix.** A reported defect to reproduce, root-cause, and fix with runtime evidence. `playbooks/bug-fix.md`.
